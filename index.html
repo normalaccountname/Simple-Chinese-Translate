@@ -36,7 +36,9 @@ kbd{font:600 .72rem ui-monospace,monospace;border:1px solid currentColor;border-
 .py{color:var(--accent);margin:4px 0 0;font-size:1.05rem}
 .en{color:var(--muted);margin:6px 0 0}
 .err{font-style:italic}
-.hide-py .py,.hide-en .en{display:none}
+.hide-py .py,.hide-en .en,.hide-py rt{display:none}
+.zh.ruby{line-height:2.3}
+.zh rt{font:400 .78rem/1 "Source Sans 3",system-ui,sans-serif;color:var(--accent);letter-spacing:0}
 .empty{color:var(--muted);padding:28px 0;text-align:center}
 .hint{color:var(--muted);font-size:.85rem;margin-top:28px}
 @media (prefers-reduced-motion:reduce){body{transition:none}}
@@ -58,6 +60,7 @@ kbd{font:600 .72rem ui-monospace,monospace;border:1px solid currentColor;border-
       <button class="t" id="bTrad" aria-pressed="false">繁體<kbd>T</kbd></button>
     </div>
     <button class="t" id="bPy" aria-pressed="true">Pinyin<kbd>P</kbd></button>
+    <button class="t" id="bRuby" aria-pressed="true" title="Pinyin above each character">Aligned<kbd>R</kbd></button>
     <button class="t" id="bEn" aria-pressed="true">English<kbd>E</kbd></button>
     <button class="t" id="sizeDown" aria-label="Smaller text">A−</button>
     <button class="t" id="sizeUp" aria-label="Larger text">A+</button>
@@ -72,13 +75,13 @@ kbd{font:600 .72rem ui-monospace,monospace;border:1px solid currentColor;border-
   </div>
 
   <div id="out"></div>
-  <p class="hint">Shortcuts (when not typing): <kbd>T</kbd> simplified/traditional, <kbd>P</kbd> pinyin, <kbd>E</kbd> English, <kbd>D</kbd> next theme. <kbd>Alt+T</kbd> also works while typing. <kbd>Esc</kbd> leaves the text box.</p>
+  <p class="hint">Shortcuts (when not typing): <kbd>T</kbd> simplified/traditional, <kbd>P</kbd> pinyin, <kbd>R</kbd> pinyin above characters or below sentence, <kbd>E</kbd> English, <kbd>D</kbd> next theme. <kbd>Alt+T</kbd> also works while typing. <kbd>Esc</kbd> leaves the text box.</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const toTrad = OpenCC.Converter({ from: 'cn', to: 'tw' });
 const THEMES = ['auto', 'mist', 'night', 'ink', 'sakura', 'dusk'];
-const defaults = { script: 'simp', py: true, en: true, theme: 'auto', size: 1.55 };
+const defaults = { script: 'simp', py: true, en: true, theme: 'auto', size: 1.55, ruby: true };
 let st = Object.assign({}, defaults);
 try { Object.assign(st, JSON.parse(localStorage.getItem('reader-settings') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('reader-settings', JSON.stringify(st)); } catch (e) {} };
@@ -134,11 +137,29 @@ function render() {
   sentences.forEach(o => {
     const box = document.createElement('div'); box.className = 's';
     const zh = document.createElement('p'); zh.className = 'zh';
-    zh.textContent = st.script === 'trad' ? toTrad(o.zh) : o.zh;
-    const py = document.createElement('p'); py.className = 'py'; py.textContent = o.py;
+    const chars = Array.from(o.zh);
+    const useRuby = st.ruby && o.pyArr && o.pyArr.length === chars.length;
+    if (useRuby) {
+      zh.classList.add('ruby');
+      let disp = chars;
+      if (st.script === 'trad') { const t = Array.from(toTrad(o.zh)); if (t.length === chars.length) disp = t; }
+      chars.forEach((c, i) => {
+        const p = o.pyArr[i];
+        if (p && p !== c) {
+          const r = document.createElement('ruby'); r.append(disp[i]);
+          const rt = document.createElement('rt'); rt.textContent = p; r.append(rt);
+          zh.append(r);
+        } else zh.append(disp[i]);
+      });
+      box.append(zh);
+    } else {
+      zh.textContent = st.script === 'trad' ? toTrad(o.zh) : o.zh;
+      const py = document.createElement('p'); py.className = 'py'; py.textContent = o.py;
+      box.append(zh, py);
+    }
     const en = document.createElement('p'); en.className = 'en' + (o.err ? ' err' : '');
     en.textContent = o.en || 'Translating…';
-    box.append(zh, py, en); out.append(box);
+    box.append(en); out.append(box);
   });
 }
 
@@ -154,13 +175,14 @@ function applySettings() {
   $('bTrad').setAttribute('aria-pressed', st.script === 'trad');
   $('bPy').setAttribute('aria-pressed', st.py);
   $('bEn').setAttribute('aria-pressed', st.en);
+  $('bRuby').setAttribute('aria-pressed', st.ruby);
   $('theme').value = st.theme;
   save();
 }
 
 async function run() {
   const parts = splitSentences($('input').value);
-  sentences = parts.map(zh => ({ zh, py: getPinyin(zh), en: '' }));
+  sentences = parts.map(zh => ({ zh, py: getPinyin(zh), pyArr: pinyinPro.pinyin(zh, { type: 'array', toneType: 'symbol' }), en: '' }));
   render();
   $('status').textContent = parts.length ? 'Translating…' : '';
   let failed = 0;
@@ -182,6 +204,7 @@ $('bSimp').onclick = () => { st.script = 'simp'; applySettings(); render(); };
 $('bTrad').onclick = () => { st.script = 'trad'; applySettings(); render(); };
 $('bPy').onclick = () => { st.py = !st.py; applySettings(); };
 $('bEn').onclick = () => { st.en = !st.en; applySettings(); };
+$('bRuby').onclick = () => { st.ruby = !st.ruby; applySettings(); render(); };
 $('sizeDown').onclick = () => setSize(-0.15);
 $('sizeUp').onclick = () => setSize(0.15);
 $('theme').onchange = e => { st.theme = e.target.value; applySettings(); };
@@ -197,6 +220,7 @@ document.addEventListener('keydown', e => {
   if (k === 't') toggleScript();
   else if (k === 'p') { st.py = !st.py; applySettings(); }
   else if (k === 'e') { st.en = !st.en; applySettings(); }
+  else if (k === 'r') { st.ruby = !st.ruby; applySettings(); render(); }
   else if (k === 'd') nextTheme();
 });
 
