@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chinese Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
+<style>
+:root{--bg:#eef2f1;--panel:#fff;--ink:#14201f;--muted:#587370;--line:#cfdad8;--accent:#0f6b66;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#101817;--panel:#172423;--ink:#e6efee;--muted:#8fb0ac;--line:#2a3d3b;--accent:#5cc4bc;--accent-ink:#06201e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Source Sans 3",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 64px}
+h1{font-size:1.3rem;margin:0 0 16px;font-weight:600}
+textarea{width:100%;min-height:120px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:1.2rem/1.6 "Noto Serif SC",serif;resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 24px}
+button{font:inherit;font-weight:600;padding:8px 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--accent);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--accent)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.status{color:var(--muted);font-size:.9rem;margin-left:auto}
+.s{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:14px 16px;margin-bottom:12px}
+.zh{font:1.55rem/1.5 "Noto Serif SC",serif;margin:0}
+.py{color:var(--accent);margin:4px 0 0;font-size:1.05rem}
+.en{color:var(--muted);margin:6px 0 0}
+.err{font-style:italic}
+</style>
+</head>
+<body>
+<main>
+  <h1>Chinese Reader</h1>
+  <textarea id="input" placeholder="Paste simplified Chinese here" spellcheck="false"></textarea>
+  <div class="bar">
+    <button id="go">Convert</button>
+    <div class="seg" role="group" aria-label="Script">
+      <button id="bSimp" aria-pressed="true">简体</button>
+      <button id="bTrad" aria-pressed="false">繁體</button>
+    </div>
+    <button class="ghost" id="clear">Clear</button>
+    <span class="status" id="status"></span>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const toTrad = OpenCC.Converter({ from: 'cn', to: 'tw' });
+let script = 'simp';
+let sentences = [];            // [{zh, py, en}]
+
+// Split on Chinese/Western sentence enders, keeping closing quotes/brackets attached
+function splitSentences(text) {
+  return (text.match(/[^。！？!?；;\n]+[。！？!?；;]*[”’」』）)]*/g) || [])
+    .map(s => s.trim()).filter(Boolean);
+}
+
+const getPinyin = s => pinyinPro.pinyin(s, { type: 'array', toneType: 'symbol' }).join(' ');
+
+async function translate(s) {
+  const key = 'tr:' + s;
+  try { const c = localStorage.getItem(key); if (c) return c; } catch (e) {}
+  const url = 'https://api.mymemory.translated.net/get?langpair=zh-CN|en&q=' + encodeURIComponent(s);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  const d = await r.json();
+  const t = d.responseData && d.responseData.translatedText;
+  if (!t || d.responseStatus !== 200) throw new Error('no result');
+  try { localStorage.setItem(key, t); } catch (e) {}
+  return t;
+}
+
+function render() {
+  const out = $('out');
+  out.textContent = '';
+  sentences.forEach(o => {
+    const box = document.createElement('div'); box.className = 's';
+    const zh = document.createElement('p'); zh.className = 'zh';
+    zh.textContent = script === 'trad' ? toTrad(o.zh) : o.zh;
+    const py = document.createElement('p'); py.className = 'py'; py.textContent = o.py;
+    const en = document.createElement('p'); en.className = 'en' + (o.err ? ' err' : '');
+    en.textContent = o.en || 'Translating…';
+    box.append(zh, py, en);
+    out.append(box);
+  });
+}
+
+async function run() {
+  const parts = splitSentences($('input').value);
+  sentences = parts.map(zh => ({ zh, py: getPinyin(zh), en: '' }));
+  render();
+  $('status').textContent = parts.length ? 'Translating…' : '';
+  let failed = 0;
+  // Translate one at a time to stay within the free API's rate limits
+  for (const o of sentences) {
+    try { o.en = await translate(o.zh); }
+    catch (e) { o.en = 'Translation unavailable (network or rate limit). Try Convert again later.'; o.err = true; failed++; }
+    render();
+  }
+  $('status').textContent = parts.length ? (failed ? failed + ' failed' : 'Done') : '';
+}
+
+function setScript(s) {
+  script = s;
+  $('bSimp').setAttribute('aria-pressed', s === 'simp');
+  $('bTrad').setAttribute('aria-pressed', s === 'trad');
+  render();
+}
+
+$('go').onclick = run;
+$('bSimp').onclick = () => setScript('simp');
+$('bTrad').onclick = () => setScript('trad');
+$('clear').onclick = () => { $('input').value = ''; sentences = []; render(); $('status').textContent = ''; };
+</script>
+</body>
+</html>
