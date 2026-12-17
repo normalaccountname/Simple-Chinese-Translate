@@ -10,14 +10,25 @@ let deck = LS.get('deck', {}), log = LS.get('log', {});
 const CATS = [['News', '#1B3A8C', '#2C5DC2'], ['Technology', '#0B5C5A', '#0F7773'], ['Business & Economy', '#9A4210', '#B24E19'], ['Science & Health', '#5B2C8E', '#7D45B8'],
               ['Culture & Lifestyle', '#9C2557', '#B83A72'], ['Sports', '#1B6B3A', '#2A8250'], ['My texts', '#3F4756', '#586174']];
 const slug = n => n.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '');
-const SAMPLES = [['s1', '人工智能与学习', 'Technology', '越来越多的学生开始用人工智能帮助学习。老师们认为，这种方式能让课堂更有趣。但是，想真正学好一门语言，还需要每天努力练习。'],
-  ['s2', '春节的习俗', 'Culture & Lifestyle', '春节是中国最重要的传统节日。人们在这一天回到家乡，和家人一起吃团圆饭。孩子们会收到红包，街上到处挂着红灯笼。'],
-  ['s3', '跑步的好处', 'Sports', '跑步是一种简单又健康的运动。每天跑三十分钟，可以让身体更强壮，也能让心情变好。刚开始的时候不用跑得太快，慢慢来就可以了。']]
-  .map(([id, title, cat, text]) => ({ id, title, cat, text, added: 0, read: false, mine: false, sample: true }));
+const SAMPLES = [
+  ['n1', '新闻里常见的说法', 'News', '阅读中文新闻时，你会经常看到一些固定的说法。比如，“据报道”表示消息来自媒体的报道，“有关部门表示”说明信息来自政府机构，“专家指出”则常常用来引出专业人士的看法。\n新闻的第一句话通常最重要，它会告诉读者发生了什么事、什么时候发生、在哪里发生。后面的段落再补充原因、影响和各方的反应。\n学会这些常用说法，再加上每天坚持阅读，你就能越来越快地抓住新闻的重点。'],
+  ['n2', '手机支付与日常生活', 'Technology', '在中国的许多城市，人们出门不用带钱包，只要有一部手机就能完成付款。无论是在超市、饭馆，还是在街边的小摊，扫一下二维码就可以了。\n手机支付让生活变得方便，也改变了商家的经营方式。商家可以更快地收款，还能通过数据了解顾客的消费习惯。\n不过，专家提醒大家，使用手机支付时要注意保护个人信息，不要随便点击来历不明的链接，以免造成损失。'],
+  ['n3', '网络购物与快递行业', 'Business & Economy', '近年来，网络购物已经成为许多人日常生活的一部分。人们只要在手机上点几下，几天甚至当天就能收到商品。\n快递行业的发展为网络购物提供了重要支持。每天都有大量包裹从仓库出发，经过分拣和运输，最后送到消费者手中。\n但是，这个行业也面临一些挑战，比如成本上涨、竞争激烈，以及如何减少包装材料对环境的影响。企业需要在速度、价格和环保之间找到平衡。'],
+  ['n4', '睡眠与健康', 'Science & Health', '充足的睡眠对身体健康非常重要。研究表明，成年人每天需要大约七到九个小时的睡眠。长期睡眠不足会影响注意力和记忆力，还可能增加生病的风险。\n想要睡得更好，可以从一些小习惯做起：每天在固定的时间上床和起床，睡前一小时少看手机，晚上避免喝含有咖啡因的饮料。\n如果长期失眠，最好去医院咨询医生，不要自己随便服用药物。'],
+  ['n5', '中秋节', 'Culture & Lifestyle', '中秋节在农历八月十五，是中国的传统节日之一。这一天的月亮又大又圆，象征着家人团圆。\n中秋节的传统习俗有很多。人们会和家人一起吃月饼，一边赏月，一边聊天。月饼的口味很丰富，有传统的豆沙、莲蓉，也有新式的水果和冰皮口味。\n如今，即使亲人不能在一起，人们也会通过电话或视频互相问候，表达对远方家人的思念。'],
+].map(([id, title, cat, text]) => ({ id, title, cat, text, added: 0, read: false, mine: false, sample: true }));
+SAMPLES.push({ id: 'zq', title: '郑钦文：从湖北走向世界的网球选手', cat: 'Sports', mine: true, read: false, added: 1, text: '郑钦文是一名来自中国湖北的网球选手。她从小练习网球，后来参加国际比赛，一步一步走上更大的赛场。\n2024年巴黎奥运会，郑钦文获得网球女子单打金牌。这是中国网球选手第一次获得奥运会女子单打金牌。她也在2024年澳大利亚网球公开赛打进女子单打决赛，是第二位进入网球大满贯女子单打决赛的中国选手。2026年，郑钦文在中国网球公开赛获得女子单打冠军，成为中国网球公开赛创办以来首位赢得女子单打冠军的本地选手。\n网球比赛需要速度、力量和耐心。郑钦文的发球很有力量，在比赛中也表现出不怕困难、努力坚持的一面。她的成绩让更多人开始关注网球，也让不少年轻人想试着打网球。\n比赛有胜有负，运动员也会遇到伤病和压力。郑钦文仍在继续参加比赛，努力提高自己的水平。她的经历说明，只要有目标，并愿意花时间练习，就有机会走得更远。' });
 let lib = LS.get('lib', null) || SAMPLES;
 let tomb = LS.get('tomb', {}), st = LS.get('sync', {}), syncing = false, syncTimer;
 const persist = () => { LS.set('cfg', cfg); LS.set('deck', deck); LS.set('log', log); LS.set('lib', lib); LS.set('tomb', tomb); if (!syncing) sched(); };
 
+{ // swap the old short samples / feed headlines for the new reading texts (deleted ones stay deleted)
+  const gone = lib.filter(a => ['s1', 's2', 's3'].includes(a.id) || (a.id[0] === 'f' && a.url && a.text.split('\n').length <= 2));
+  gone.forEach(a => { tomb['l:' + a.id] = Date.now(); });
+  lib = lib.filter(a => !gone.includes(a));
+  SAMPLES.forEach(x => { if (!lib.some(a => a.id === x.id) && !tomb['l:' + x.id]) lib.push(x); });
+  LS.set('lib', lib); LS.set('tomb', tomb);
+}
 /* ---------- dictionary ---------- */
 let S = {}, L = [], TR = {};
 const zh = s => /[\u4e00-\u9fff]/.test(s);
@@ -130,21 +141,7 @@ async function syncNow() {
   syncing = false;
 }
 
-/* ---------- news feed (from your private Gist, filled by tools/fetch_feed.py) + Wikipedia ---------- */
-const FF = 'chinese-reader-feed.json';
-const hash = x => [...x].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-async function loadFeed(force) {
-  if (!st.token) return -1;
-  if (!force && Date.now() - LS.get('feedAt', 0) < 36e5) return 0;
-  const g = (await gh('/gists?per_page=100')).find(x => x.files && x.files[FF]); if (!g) return -2;
-  const f = (await gh('/gists/' + g.id)).files[FF];
-  const items = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content).items || [], week = Date.now() - 7 * 864e5; let n = 0;
-  items.filter(i => new Date(i.date).getTime() > week).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).forEach(i => {
-    const id = 'f' + hash(i.link); if (lib.some(a => a.id === id) || tomb['l:' + id]) return;
-    lib.push({ id, title: i.title, cat: i.cat || 'News', text: i.title + '\n' + (i.summary || ''), added: new Date(i.date).getTime(), mod: Date.now(), read: false, mine: false, url: i.link, src: i.src }); n++;
-  });
-  LS.set('feedAt', Date.now()); if (n) persist(); return n;
-}
+/* ---------- Wikipedia passage + HSK badge ---------- */
 async function wikiArticle() {
   for (let i = 0; i < 6; i++) {
     const d = await (await fetch('https://zh.wikipedia.org/w/api.php?action=query&format=json&origin=*&variant=zh-cn&generator=random&grnnamespace=0&grnlimit=1&prop=extracts&explaintext=1&exchars=1200&exlimit=1')).json();
@@ -251,15 +248,11 @@ function bindPaste() {
   };
 }
 function vLib() {
-  $('#app').innerHTML = `<div class="bar" style="justify-content:space-between"><h1 style="margin:0;font-size:1.8rem">Library</h1><span class="bar" style="margin:0"><button id="rf">Refresh news</button><button id="rw">Random Wikipedia article</button><button class="p" id="np">+ Paste a text</button></span></div><p class="mut" id="fs"></p>${pasteHTML('My texts')}
+  $('#app').innerHTML = `<div class="bar" style="justify-content:space-between"><h1 style="margin:0;font-size:1.8rem">Library</h1><span class="bar" style="margin:0"><button id="rw">Random Wikipedia article</button><button class="p" id="np">+ Paste a text</button></span></div><p class="mut" id="fs"></p>${pasteHTML('My texts')}
   <div class="tiles">${CATS.map(([n, a, b], i) => { const it = lib.filter(x => inCat(x, n)), r = it.filter(x => x.read).length;
     return `<button class="tile t${i}" data-cat="${esc(n)}" style="--a:${a};--b:${b};--img:url(img/${slug(n)}.jpg)"><span class="sheen"></span><span class="tc"><span class="tn">${esc(n)}</span><span>${it.length} article${it.length === 1 ? '' : 's'} · ${it.length - r} unread</span><span class="pb"><i style="width:${it.length ? r / it.length * 100 : 0}%"></i></span></span><span class="arr" aria-hidden="true">↗</span></button>`; }).join('')}</div>`;
   bindPaste(); $('.tiles').onclick = e => { const t = e.target.closest('.tile'); if (t) vList(t.dataset.cat); };
-  const note = n => { const el = $('#fs'); if (el) el.textContent = n === -1 ? 'Connect sync in Settings to receive the news feed.' : n === -2 ? 'No news feed found yet. See the README section "News feed".' : n > 0 ? n + ' new article' + (n > 1 ? 's' : '') + ' from the news feed.' : 'News feed is up to date.'; };
-  const feed = force => loadFeed(force).then(n => { if (n > 0 && tab === 'library' && $('.tiles')) { vLib(); } if (force || n !== 0) note(n); }).catch(e => { const el = $('#fs'); if (el) el.textContent = 'News feed failed: ' + e.message; });
-  $('#rf').onclick = () => { $('#fs').textContent = 'Checking…'; feed(true); };
   $('#rw').onclick = async () => { $('#fs').textContent = 'Fetching a Wikipedia article…'; try { const id = await wikiArticle(); id ? openArticle(id) : ($('#fs').textContent = 'No suitable article found, try again.'); } catch (e) { $('#fs').textContent = 'Wikipedia request failed.'; } };
-  if (st.token) feed(false);
 }
 function vList(name) {
   let f = 'all';

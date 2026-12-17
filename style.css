@@ -25,7 +25,7 @@ kbd{font:600 .7rem monospace;border:1px solid currentColor;border-radius:4px;pad
 .badge{font-size:.75rem;font-weight:600;background:var(--hl);color:var(--ink);border-radius:10px;padding:3px 8px}
 .art{font:500 1.7rem/2.6 "Noto Serif SC",serif;max-width:820px;margin:8px auto}
 .art p{margin:0 0 .6em}
-rt{font:400 .75rem "Source Sans 3",sans-serif;color:var(--mut)}
+rt{font:400 .92rem "Source Sans 3",sans-serif;color:var(--mut)}
 .nopy rt{display:none}.nopy .art{line-height:1.8}
 ruby.w{border-radius:6px;cursor:pointer}ruby.w:hover{background:var(--sel)}
 ruby.sv{border-bottom:2px dotted var(--ac)}
@@ -67,3 +67,5 @@ h1{font-weight:600}
 .l3{background:var(--ac);color:var(--aci);font-weight:600}.lf{border:1px dashed var(--ln);color:var(--mut)}.td{outline:2px solid var(--ink);outline-offset:2px;font-weight:600}
 @media(max-width:700px){.dash{grid-template-columns:1fr}}
 .sc{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:start;margin-bottom:12px}.sc .art{max-width:none}.sc .en{grid-column:1;margin:0;color:var(--mut)}.noen .en{display:none}
+#art{background:var(--card);border:1px solid var(--ln);border-radius:24px;box-shadow:0 8px 22px var(--sh);padding:22px 34px;margin:12px auto;line-height:2.8}
+@media(max-width:700px){#art{padding:16px 18px}}
