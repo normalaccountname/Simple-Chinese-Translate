@@ -23,7 +23,7 @@ let S = {}, L = [], TR = {};
 const zh = s => /[\u4e00-\u9fff]/.test(s);
 const tl = p => p.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const ready = (async () => {
-  const D = await (await fetch('data/dictionary.json')).json();
+  const D = await (await fetch('data/dictionary.json').then(r => (r.ok ? r : fetch('dictionary.json')))).json();
   for (const s in D) for (const e of D[s]) {
     const o = { s, t: e[0] || s, p: e[1], d: e[2], h: e[3] || 0, f: e[5] || 0, k: tl(e[1]) };
     L.push(o); (S[s] = S[s] || []).push(o);
