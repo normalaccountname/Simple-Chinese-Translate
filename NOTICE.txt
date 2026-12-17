@@ -1,0 +1,10 @@
+Dictionary data for Chinese Reader
+
+CC-CEDICT (c) MDBG and contributors, released under the Creative Commons
+Attribution-ShareAlike 4.0 licence: https://creativecommons.org/licenses/by-sa/4.0/
+Source: https://cc-cedict.org/ (file version/date: 2023-11-07T06:42:16Z). Pinyin was converted to tone marks
+and entries were merged with HSK levels. This derived data is shared under the same licence.
+
+HSK levels: complete-hsk-vocabulary by Yanis Zafiropulos, MIT licence:
+https://github.com/drkameleon/complete-hsk-vocabulary
+hsk3 = HSK 3.0 level (7 = the combined 7-9 band), hsk2 = HSK 2.0 level.
