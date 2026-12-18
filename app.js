@@ -214,9 +214,16 @@ function vRead() {
   <div class="card" id="ed" hidden style="margin:8px 0"><p class="mut" style="margin-top:0">${A.url ? `Open <a href="${esc(A.url)}" target="_blank" rel="noopener">the original</a>, copy the article text, and paste it below the summary. ` : ''}Whatever you paste here is saved with this article.</p><textarea id="ex" rows="10" aria-label="Article text" spellcheck="false"></textarea><div class="bar"><button class="p" id="sx">Save text</button><button id="cx">Cancel</button></div></div>
   <article id="art" class="art"></article>
   <div class="card bar" style="max-width:820px;margin:12px auto;justify-content:space-between"><span class="mut">Words you save are added to your flashcards.</span><button id="mr" class="${A.read ? 't' : 'p'}">${mr()}</button></div>`;
-  const draw = async () => {
+  const mark = () => {
+    $$('.sel').forEach(x => x.classList.remove('sel')); $$('.ss').forEach(x => x.classList.remove('ss')); if (!cur) return;
+    $$(`#art ruby[data-w="${cur.w}"]`).forEach(x => { if (+x.closest('.s').dataset.i === cur.i) x.classList.add('sel'); });
+    const se = $(`#art .s[data-i="${cur.i}"]`); if (se) se.classList.add('ss');
+  };
+  const draw = async keep => {
+    const prev = keep === true ? cur : null;
     $('#st').textContent = 'Loading dictionary…'; await ready; $('#st').textContent = ''; SENT = []; cur = null; panels();
     $('#art').innerHTML = A.text.split(/\n+/).map(p => { const ss = sents(p); return ss.length ? '<p>' + ss.map(x => { SENT.push(x); return `<span class="s" data-i="${SENT.length - 1}">${rb(x)}</span>`; }).join('') + '</p>' : ''; }).join('');
+    if (prev) { cur = prev; panels(); mark(); }   // keep the selected word and sentence translation when only the script changes
   };
   function panels() {
     document.body.classList.toggle('sheet', !!cur);
@@ -228,10 +235,7 @@ function vRead() {
     <button data-say="${cur.w}" aria-label="Play word">Play</button>${e ? `<button class="p" data-save="${cur.w}">${deck[cur.w] ? 'Saved ✓' : 'Save word'}</button><a href="#dictionary" data-look="${cur.w}">Full entry</a>` : ''}<button data-close aria-label="Close">✕</button></div>`;
   }
   async function pick(w, i) {
-    cur = { w, i, e: best(w), en: '' }; panels();
-    $$('.sel').forEach(x => x.classList.remove('sel')); $$('.ss').forEach(x => x.classList.remove('ss'));
-    $$(`#art ruby[data-w="${w}"]`).forEach(x => { if (+x.closest('.s').dataset.i === i) x.classList.add('sel'); });
-    $(`#art .s[data-i="${i}"]`).classList.add('ss');
+    cur = { w, i, e: best(w), en: '' }; panels(); mark();
     const en = await tr(SENT[i]); if (cur && cur.i === i) { cur.en = en; const el = $('#sen'); if (el) el.textContent = en; }
   }
   $('#bk').onclick = () => go('library');
@@ -240,7 +244,7 @@ function vRead() {
   $('#sx').onclick = () => { const t = $('#ex').value.trim(); if (!t) return; A.text = t; A.mod = Date.now(); persist(); $('#ed').hidden = true; draw(); };
   $('#mr').onclick = () => { A.read = !A.read; A.readAt = A.mod = Date.now(); persist(); $('#mr').textContent = mr(); $('#mr').className = A.read ? 't' : 'p'; };
   $('#tp').onclick = () => { cfg.py = !cfg.py; cfg.at = Date.now(); persist(); applyCfg(); $('#tp').setAttribute('aria-pressed', cfg.py); };
-  $('#tt').onclick = () => { cfg.trad = !cfg.trad; cfg.at = Date.now(); persist(); $('#tt').setAttribute('aria-pressed', cfg.trad); draw(); };
+  $('#tt').onclick = () => { cfg.trad = !cfg.trad; cfg.at = Date.now(); persist(); $('#tt').setAttribute('aria-pressed', cfg.trad); draw(true); };
   $('#art').onclick = e => { const r = e.target.closest('ruby.w'); if (r) pick(r.dataset.w, +r.closest('.s').dataset.i); };
   $('#panels').onclick = e => {
     const sv = e.target.closest('[data-save]'), cl_ = e.target.closest('[data-close]');
