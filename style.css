@@ -17,7 +17,7 @@ input[type=search]{border-radius:28px;height:56px;font:1.2rem "Source Sans 3",sa
 .mut{color:var(--mut);font-size:.9rem}
 kbd{font:600 .7rem monospace;border:1px solid currentColor;border-radius:4px;padding:0 4px;opacity:.7}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:24px;box-shadow:0 8px 22px var(--sh);padding:22px 26px}
-#panels{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:8px;padding:8px 0}
+#panels{display:flex;flex-direction:column;gap:8px;padding:0 0 8px}
 .pn{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:20px;box-shadow:0 8px 22px var(--sh);padding:12px 20px}
 .pn.w{border:1.5px solid var(--ac)}
 .lab{font-size:.75rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
@@ -69,3 +69,21 @@ h1{font-weight:600}
 .sc{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:start;margin-bottom:12px}.sc .art{max-width:none}.sc .en{grid-column:1;margin:0;color:var(--mut)}.noen .en{display:none}
 #art{background:var(--card);border:1px solid var(--ln);border-radius:24px;box-shadow:0 8px 22px var(--sh);padding:22px 34px;margin:12px auto;line-height:2.8}
 @media(max-width:700px){#art{padding:16px 18px}}
+
+.stick{position:sticky;top:0;z-index:6;background:var(--bg);padding-top:4px}
+.back,.ni{display:none}
+.grid[data-m=list] .back{display:none}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:20;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 16px;font-size:.95rem}
+#toast[hidden]{display:none}
+@media(hover:none){kbd{display:none}}
+@media(max-width:700px){
+ main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+ body.sheet main{padding-bottom:340px}
+ header nav{position:fixed;bottom:0;left:0;right:0;z-index:9;display:flex;flex-wrap:nowrap;gap:0;justify-content:space-between;background:var(--card);border-top:1px solid var(--ln);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+ header nav a{flex:1;min-width:0;flex-direction:column;gap:2px;padding:4px 0;min-height:52px;border:0;border-radius:12px;background:transparent;color:var(--mut);font-size:.68rem;font-weight:600}
+ header nav a[aria-current=page]{background:transparent;color:var(--ac)}
+ header nav a .ni{display:block}
+ #panels{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:8;max-height:48vh;overflow:auto;padding:0}
+ .grid[data-m=list] #ent{display:none}.grid[data-m=entry] #list{display:none}
+ .grid[data-m=entry] .back{display:inline-flex;margin-bottom:10px}
+}

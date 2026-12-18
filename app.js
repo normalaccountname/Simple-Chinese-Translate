@@ -93,7 +93,19 @@ async function tr(s) {
   }
   LS.set(k, t); return t;
 }
-const say = t => { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-CN'; speechSynthesis.cancel(); speechSynthesis.speak(u); };
+let VOICES = [];
+if (window.speechSynthesis) { const lv = () => { VOICES = speechSynthesis.getVoices() || []; }; lv(); speechSynthesis.onvoiceschanged = lv; }
+const toast = m => { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.append(t); } t.textContent = m; t.hidden = false; clearTimeout(t.h); t.h = setTimeout(() => { t.hidden = true; }, 4500); };
+const say = t => {
+  const ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) { toast('Audio is not supported in this browser.'); return; }
+  VOICES = ss.getVoices() || VOICES;
+  const v = VOICES.find(x => /^zh[-_]CN/i.test(x.lang)) || VOICES.find(x => /^zh/i.test(x.lang));
+  if (VOICES.length && !v) { toast('No Chinese voice on this device. On iPhone: Settings > Accessibility > Spoken Content > Voices > Chinese.'); return; }
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'zh-CN'; u.rate = 0.9; if (v) u.voice = v;
+  window._utt = u;                       // keep a reference: Safari can drop an utterance that gets garbage collected
+  if (ss.speaking || ss.pending) ss.cancel();
+  ss.resume(); ss.speak(u);
+};
 function save(w, sent) {
   if (deck[w]) { delete deck[w]; tomb['d:' + w] = Date.now(); persist(); return false; }
   const e = best(w); if (!e) return false;
@@ -174,44 +186,46 @@ let tab = '', V = {};
 function go(t) {
   t = TABS.map(x => x.toLowerCase()).includes(t) ? t : 'library';
   if (location.hash.slice(1) !== t) location.hash = t;
-  tab = t; V = {};
+  tab = t; V = {}; $('#app').onclick = null; $('#app').onchange = null; document.body.classList.remove('sheet');
   $$('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.t === t ? 'page' : 'false'));
   ({ library: vLib, read: vRead, dictionary: vDict, flashcards: vCards, translate: vTrans, settings: vSet })[t]();
 }
 const entryHTML = (e, sent) => {
   const ch = [...e.s].length > 1 ? [...e.s].map(c => { const x = best(c); return x ? `<button class="row" style="width:auto" data-look="${c}"><span class="zh">${c}</span><span>${esc(pyj(x))}<br><span class="mut">${esc(senses(x)[0] || '')}</span></span></button>` : ''; }).join('') : '';
-  return `<div class="card"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px"><span class="zh" style="font-size:4rem;line-height:1.2">${e.s}</span>${e.t !== e.s ? `<span class="zh mut" style="font-size:1.8rem">${e.t}</span>` : ''}</div>
+  return `<div class="card"><button class="back" data-back>← Results</button><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px"><span class="zh" style="font-size:4rem;line-height:1.2">${e.s}</span>${e.t !== e.s ? `<span class="zh mut" style="font-size:1.8rem">${e.t}</span>` : ''}</div>
   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span style="font-size:1.6rem">${esc(e.p)}</span><button aria-label="Play pronunciation" data-say="${e.s}">Play</button>${e.h ? `<span class="badge">${hsk(e)}</span>` : ''}<button class="${deck[e.s] ? 'p' : 't'}" data-save="${e.s}">${deck[e.s] ? 'In your deck' : 'Save word'}</button></div>
   <p class="lab" style="margin:16px 0 0">Meanings</p><ol class="m">${senses(e).map(x => `<li>${esc(x)}</li>`).join('')}</ol>${cl(e) ? `<p class="mut">Measure word: ${esc(cl(e))}</p>` : ''}
   ${ch ? `<p class="lab">Characters</p><div class="bar">${ch}</div>` : ''}</div>`;
 };
 
 function vRead() {
-  const A = lib.find(x => x.id === LS.get('cur', null)), mr = () => (A.read ? 'Read ✓ (tap to undo)' : 'Mark as read');
-  $('#app').innerHTML = `${A ? `<div class="bar"><button id="bk">← Library</button><b>${esc(A.title)}</b><span class="badge">${esc(A.cat)}</span>${A.url ? `<a href="${esc(A.url)}" target="_blank" rel="noopener">Original: ${esc(A.src || 'source')}</a>` : ''}${A.lic ? `<span class="mut">(${esc(A.lic)})</span>` : ''}<button class="t" id="et">${A.src ? 'Add full text' : 'Edit text'}</button><button class="t" id="pn">Paste different text</button></div>
-  <div class="card" id="ed" hidden style="margin:8px 0"><p class="mut" style="margin-top:0">${A.url ? `Open <a href="${esc(A.url)}" target="_blank" rel="noopener">the original</a>, copy the article text, and paste it below the summary. ` : ''}Whatever you paste here is saved with this article.</p><textarea id="ex" rows="10" aria-label="Article text" spellcheck="false"></textarea><div class="bar"><button class="p" id="sx">Save text</button><button id="cx">Cancel</button></div></div>` : ''}<div id="panels"></div><textarea id="in" rows="5" aria-label="Chinese text" placeholder="Paste Chinese text here" spellcheck="false" ${A ? 'hidden' : ''}></textarea>
-  <div class="bar"><button class="p" id="go" ${A ? 'hidden' : ''}>Convert</button><button class="t" id="tp" aria-pressed="${cfg.py}">Pinyin <kbd>P</kbd></button><button class="t" id="tt" aria-pressed="${cfg.trad}">繁體 <kbd>T</kbd></button><span class="mut" id="st"></span></div><article id="art" class="art"></article>${A ? `<div class="card bar" style="max-width:820px;margin:12px auto;justify-content:space-between"><span class="mut">Words you save are added to your flashcards.</span><button id="mr" class="${A.read ? 't' : 'p'}">${mr()}</button></div>` : ''}`;
-  const inp = $('#in'); inp.value = LS.get('text', '');
-  if (A) {
-    $('#et').onclick = () => { const e = $('#ed'); e.hidden = !e.hidden; if (!e.hidden) { $('#ex').value = A.text; $('#ex').focus(); } };
-    $('#cx').onclick = () => { $('#ed').hidden = true; };
-    $('#sx').onclick = () => { const t = $('#ex').value.trim(); if (!t) return; A.text = t; A.mod = Date.now(); persist(); LS.set('text', t); inp.value = t; $('#ed').hidden = true; draw(); };
-    $('#bk').onclick = () => go('library'); $('#pn').onclick = () => { LS.set('cur', null); vRead(); };
-    $('#mr').onclick = () => { A.read = !A.read; A.readAt = A.mod = Date.now(); persist(); $('#mr').textContent = mr(); $('#mr').className = A.read ? 't' : 'p'; };
+  const A = lib.find(x => x.id === LS.get('cur', null));
+  if (!A) {
+    const up = lib.filter(a => !a.read).sort((x, y) => y.added - x.added).slice(0, 6);
+    $('#app').innerHTML = `<div class="card" style="max-width:720px;margin:12px auto"><h2 style="margin-top:0">Read</h2><p class="mut">Open a text from your library to read it here. Tap any word for its meaning and save it to your flashcards. To translate a passage you do not want to keep, use the Translate tab.</p><div class="bar"><button class="p" id="gl">Open library</button><button id="gt">Translate a passage</button></div></div>
+    ${up.length ? `<p class="lab" style="max-width:720px;margin:16px auto 8px">Up next</p><div style="max-width:720px;margin:0 auto">${up.map(a => `<button class="row" data-open="${a.id}"><span style="flex:1"><span class="zh">${esc(a.title)}</span><br><span class="mut">${esc(a.cat)}</span></span><span class="badge" data-hk="${a.id}" hidden></span></button>`).join('')}</div>` : ''}`;
+    $('#gl').onclick = () => go('library'); $('#gt').onclick = () => go('translate');
+    $('#app').onclick = e => { const b = e.target.closest('[data-open]'); if (b) openArticle(b.dataset.open); };
+    ready.then(hkFill); return;
   }
-  let SENT = [], cur = null;
+  const mr = () => (A.read ? 'Read ✓ (tap to undo)' : 'Mark as read'); let SENT = [], cur = null;
+  $('#app').innerHTML = `<div class="bar"><button id="bk">← Library</button><b>${esc(A.title)}</b><span class="badge">${esc(A.cat)}</span>${A.url ? `<a href="${esc(A.url)}" target="_blank" rel="noopener">Original: ${esc(A.src || 'source')}</a>` : ''}${A.lic ? `<span class="mut">(${esc(A.lic)})</span>` : ''}<button class="t" id="et">${A.src ? 'Add full text' : 'Edit text'}</button></div>
+  <div class="stick"><div class="bar tg"><button class="t" id="tp" aria-pressed="${cfg.py}">Pinyin <kbd>P</kbd></button><button class="t" id="tt" aria-pressed="${cfg.trad}">繁體 <kbd>T</kbd></button><span class="mut" id="st"></span></div><div id="panels"></div></div>
+  <div class="card" id="ed" hidden style="margin:8px 0"><p class="mut" style="margin-top:0">${A.url ? `Open <a href="${esc(A.url)}" target="_blank" rel="noopener">the original</a>, copy the article text, and paste it below the summary. ` : ''}Whatever you paste here is saved with this article.</p><textarea id="ex" rows="10" aria-label="Article text" spellcheck="false"></textarea><div class="bar"><button class="p" id="sx">Save text</button><button id="cx">Cancel</button></div></div>
+  <article id="art" class="art"></article>
+  <div class="card bar" style="max-width:820px;margin:12px auto;justify-content:space-between"><span class="mut">Words you save are added to your flashcards.</span><button id="mr" class="${A.read ? 't' : 'p'}">${mr()}</button></div>`;
   const draw = async () => {
-    $('#st').textContent = 'Loading dictionary…'; await ready; $('#st').textContent = '';
-    const t = inp.value; LS.set('text', t); SENT = []; cur = null; panels();
-    $('#art').innerHTML = t.split(/\n+/).map(p => { const ss = sents(p); return ss.length ? '<p>' + ss.map(s => { SENT.push(s); return `<span class="s" data-i="${SENT.length - 1}">${rb(s)}</span>`; }).join('') + '</p>' : ''; }).join('');
+    $('#st').textContent = 'Loading dictionary…'; await ready; $('#st').textContent = ''; SENT = []; cur = null; panels();
+    $('#art').innerHTML = A.text.split(/\n+/).map(p => { const ss = sents(p); return ss.length ? '<p>' + ss.map(x => { SENT.push(x); return `<span class="s" data-i="${SENT.length - 1}">${rb(x)}</span>`; }).join('') + '</p>' : ''; }).join('');
   };
   function panels() {
+    document.body.classList.toggle('sheet', !!cur);
     if (!cur) { $('#panels').innerHTML = ''; return; }
     const e = cur.e, s = SENT[cur.i];
     $('#panels').innerHTML = `<div class="pn"><span class="lab">Sentence</span><span id="sen" style="flex:1">${esc(cur.en || 'Translating…')}</span><button data-say="${esc(s)}" aria-label="Play sentence">Play</button></div>
     <div class="pn w"><span class="zh" style="font-size:2rem">${cfg.trad && e ? e.t : cur.w}</span><span style="font-size:1.2rem">${e ? esc(pyj(e)) : ''}</span>${e && e.h ? `<span class="badge">${hsk(e)}</span>` : ''}
     <span style="flex:1;min-width:200px">${e ? esc(senses(e).slice(0, 3).join('; ')) : 'No dictionary entry found'}</span>
-    <button data-say="${cur.w}" aria-label="Play word">Play</button>${e ? `<button class="${deck[cur.w] ? 'p' : 'p'}" data-save="${cur.w}">${deck[cur.w] ? 'Saved ✓' : 'Save word'}</button><a href="#dictionary" data-look="${cur.w}">Full entry</a>` : ''}<button data-close aria-label="Close">✕</button></div>`;
+    <button data-say="${cur.w}" aria-label="Play word">Play</button>${e ? `<button class="p" data-save="${cur.w}">${deck[cur.w] ? 'Saved ✓' : 'Save word'}</button><a href="#dictionary" data-look="${cur.w}">Full entry</a>` : ''}<button data-close aria-label="Close">✕</button></div>`;
   }
   async function pick(w, i) {
     cur = { w, i, e: best(w), en: '' }; panels();
@@ -220,7 +234,11 @@ function vRead() {
     $(`#art .s[data-i="${i}"]`).classList.add('ss');
     const en = await tr(SENT[i]); if (cur && cur.i === i) { cur.en = en; const el = $('#sen'); if (el) el.textContent = en; }
   }
-  $('#go').onclick = draw;
+  $('#bk').onclick = () => go('library');
+  $('#et').onclick = () => { const e = $('#ed'); e.hidden = !e.hidden; if (!e.hidden) { $('#ex').value = A.text; $('#ex').focus(); } };
+  $('#cx').onclick = () => { $('#ed').hidden = true; };
+  $('#sx').onclick = () => { const t = $('#ex').value.trim(); if (!t) return; A.text = t; A.mod = Date.now(); persist(); $('#ed').hidden = true; draw(); };
+  $('#mr').onclick = () => { A.read = !A.read; A.readAt = A.mod = Date.now(); persist(); $('#mr').textContent = mr(); $('#mr').className = A.read ? 't' : 'p'; };
   $('#tp').onclick = () => { cfg.py = !cfg.py; cfg.at = Date.now(); persist(); applyCfg(); $('#tp').setAttribute('aria-pressed', cfg.py); };
   $('#tt').onclick = () => { cfg.trad = !cfg.trad; cfg.at = Date.now(); persist(); $('#tt').setAttribute('aria-pressed', cfg.trad); draw(); };
   $('#art').onclick = e => { const r = e.target.closest('ruby.w'); if (r) pick(r.dataset.w, +r.closest('.s').dataset.i); };
@@ -230,9 +248,8 @@ function vRead() {
     if (cl_) { cur = null; panels(); $$('.sel,.ss').forEach(x => x.classList.remove('sel', 'ss')); }
   };
   V.key = e => { if (e.key === 'p') $('#tp').click(); else if (e.key === 't') $('#tt').click(); else if (e.key === 'Escape') $('[data-close]') && $('[data-close]').click(); };
-  if (inp.value) draw();
+  draw();
 }
-
 
 const openArticle = id => { const a = lib.find(x => x.id === id); LS.set('text', a.text); LS.set('cur', id); go('read'); };
 const inCat = (a, n) => (n === 'My texts' ? a.mine : a.cat === n);
@@ -276,12 +293,12 @@ function vList(name) {
 
 function vDict(w0) {
   $('#app').innerHTML = `<input type="search" id="q" placeholder="Search characters, pinyin or English" aria-label="Search the dictionary" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <p class="mut" id="cnt"></p><div class="grid"><div id="list"></div><div id="ent"></div></div>`;
+  <p class="mut" id="cnt"></p><div class="grid" data-m="list"><div id="list"></div><div id="ent"></div></div>`;
   let res = [];
-  const show = e => { $('#ent').innerHTML = entryHTML(e); $$('#list .row').forEach(r => r.classList.toggle('on', r.dataset.k === e.s + '|' + e.p)); };
+  const show = (e, open) => { $('#ent').innerHTML = entryHTML(e); $$('#list .row').forEach(r => r.classList.toggle('on', r.dataset.k === e.s + '|' + e.p)); if (open) { $('.grid').dataset.m = 'entry'; window.scrollTo(0, 0); } };
   let tok = 0;
-  const search = async q => {
-    const my = ++tok; q = q.trim(); if (!q) { res = []; $('#list').innerHTML = ''; $('#ent').innerHTML = ''; $('#cnt').textContent = ''; return; }
+  const search = async (q, open) => {
+    const my = ++tok; $('.grid').dataset.m = 'list'; q = q.trim(); if (!q) { res = []; $('#list').innerHTML = ''; $('#ent').innerHTML = ''; $('#cnt').textContent = ''; return; }
     await ready; let r;
     if (zh(q)) { const s = S[q] || S[TR[q]] || []; r = [...s, ...L.filter(e => (e.s.startsWith(q) || e.t.startsWith(q)) && !s.includes(e))].sort((x, y) => score(x) - score(y) || x.s.length - y.s.length); }
     else {
@@ -298,11 +315,11 @@ function vDict(w0) {
     if (my !== tok) return; res = r.slice(0, 40);
     $('#cnt').textContent = r.length ? `${r.length} result${r.length > 1 ? 's' : ''}` + (r.length > 40 ? ' (showing 40)' : '') : 'No results. Try characters, pinyin without tones, or an English word.';
     $('#list').innerHTML = res.map((e, i) => `<button class="row" data-i="${i}" data-k="${e.s}|${e.p}"><span style="flex:1"><span class="zh">${e.s}</span> <span class="mut">${esc(pyj(e))}</span><br><span class="mut">${esc(senses(e)[0] || '')}</span></span>${e.h ? `<span class="badge">${hsk(e)}</span>` : ''}${deck[e.s] ? '✓' : ''}</button>`).join('');
-    if (res[0]) show(res[0]); else $('#ent').innerHTML = '';
+    if (res[0]) show(res[0], open); else $('#ent').innerHTML = '';
   };
   const q = $('#q'); q.oninput = () => search(q.value).catch(err => console.error('search', err));
-  $('#list').onclick = e => { const b = e.target.closest('.row'); if (b) show(res[+b.dataset.i]); };
-  V.look = w => { q.value = w; search(w); };
+  $('#list').onclick = e => { const b = e.target.closest('.row'); if (b) show(res[+b.dataset.i], true); };
+  V.look = w => { q.value = w; search(w, true); };
   if (w0) V.look(w0); else q.focus();
   V.key = e => { if (e.key === '/') { e.preventDefault(); q.focus(); } };
 }
@@ -368,7 +385,8 @@ function vCards() {
 
 function vTrans() {
   $('#app').innerHTML = `<textarea id="in" rows="5" aria-label="Chinese text" placeholder="Paste simplified Chinese here" spellcheck="false"></textarea>
-  <div class="bar"><button class="p" id="go">Convert <kbd>Ctrl+Enter</kbd></button><button class="t" id="tp" aria-pressed="${cfg.py}">Pinyin <kbd>P</kbd></button><button class="t" id="tt" aria-pressed="${cfg.trad}">繁體 <kbd>T</kbd></button><button class="t" id="te" aria-pressed="${cfg.en !== false}">English <kbd>E</kbd></button><span class="mut" id="st"></span></div><div id="out"></div>`;
+  <div class="bar"><button class="p" id="go">Translate <kbd>Ctrl+Enter</kbd></button><span class="mut" id="st"></span></div>
+  <div class="stick"><div class="bar tg"><button class="t" id="tp" aria-pressed="${cfg.py}">Pinyin <kbd>P</kbd></button><button class="t" id="tt" aria-pressed="${cfg.trad}">繁體 <kbd>T</kbd></button><button class="t" id="te" aria-pressed="${cfg.en !== false}">English <kbd>E</kbd></button></div></div><div id="out"></div>`;
   const inp = $('#in'); inp.value = LS.get('ttext', ''); let run = 0;
   const flags = () => { $('#out').classList.toggle('noen', cfg.en === false); $('#te').setAttribute('aria-pressed', cfg.en !== false); };
   const draw = async () => {
@@ -418,6 +436,7 @@ function vSet() {
 /* ---------- boot ---------- */
 document.addEventListener('click', e => {
   const sy = e.target.closest('[data-say]'); if (sy) { say(sy.dataset.say); return; }
+  if (e.target.closest('[data-back]')) { const g = $('.grid'); if (g) { g.dataset.m = 'list'; window.scrollTo(0, 0); } return; }
   const sv = e.target.closest('[data-save]');
   if (sv && tab === 'dictionary') { save(sv.dataset.save); const b = $('#q'); const e2 = best(sv.dataset.save); $('#ent').innerHTML = entryHTML(e2); return; }
   const lk = e.target.closest('[data-look]');
@@ -427,7 +446,11 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (V.key) V.key(e);
 });
-$('#nav').innerHTML = TABS.map(n => `<a href="#${n.toLowerCase()}" data-t="${n.toLowerCase()}">${n}</a>`).join('');
+const NI = { library: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  read: '<path d="M4 5h6a2 2 0 012 2v12a2 2 0 00-2-2H4z"/><path d="M20 5h-6a2 2 0 00-2 2v12a2 2 0 012-2h6z"/>', dictionary: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>',
+  flashcards: '<rect x="4" y="7" width="13" height="11" rx="2"/><path d="M8 4h12v11"/>', translate: '<path d="M4 6h10M9 4v2M6 6c1 4 4 7 8 8M12 6c-1 4-4 7-8 8"/><path d="M14 20l4-9 4 9M15.5 17h5"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>' };
+$('#nav').innerHTML = TABS.map(n => { const k = n.toLowerCase(); return `<a href="#${k}" data-t="${k}"><svg class="ni" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NI[k]}</svg><span>${n}</span></a>`; }).join('');
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== tab) go(h); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyCfg);
 applyCfg(); go(location.hash.slice(1));
