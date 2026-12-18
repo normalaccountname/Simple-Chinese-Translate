@@ -8,7 +8,7 @@ const ACC = [['Teal', '#1F6F6B', '#6FC9C1'], ['Blue', '#2C5DC2', '#8AB4FF'], ['P
 let cfg = Object.assign({ theme: 'auto', accent: 0, front: 'simp', py: true, trad: false }, LS.get('cfg', {}));
 let deck = LS.get('deck', {}), log = LS.get('log', {});
 const CATS = [['News', '#1B3A8C', '#2C5DC2'], ['Technology', '#0B5C5A', '#0F7773'], ['Business & Economy', '#9A4210', '#B24E19'], ['Science & Health', '#5B2C8E', '#7D45B8'],
-              ['Culture & Lifestyle', '#9C2557', '#B83A72'], ['Sports', '#1B6B3A', '#2A8250'], ['My texts', '#3F4756', '#586174']];
+              ['Culture & Lifestyle', '#9C2557', '#B83A72'], ['Sports', '#1B6B3A', '#2A8250'], ['Travel', '#9B2F2A', '#B9433B'], ['My texts', '#3F4756', '#586174']];
 const slug = n => n.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '');
 const SAMPLES = [
   ['n1', '新闻里常见的说法', 'News', '阅读中文新闻时，你会经常看到一些固定的说法。比如，“据报道”表示消息来自媒体的报道，“有关部门表示”说明信息来自政府机构，“专家指出”则常常用来引出专业人士的看法。\n新闻的第一句话通常最重要，它会告诉读者发生了什么事、什么时候发生、在哪里发生。后面的段落再补充原因、影响和各方的反应。\n学会这些常用说法，再加上每天坚持阅读，你就能越来越快地抓住新闻的重点。'],
@@ -164,12 +164,20 @@ async function wikiArticle() {
   }
   return null;
 }
-const hkFill = () => $$('[data-hk]').forEach(el => {
-  const a = lib.find(x => x.id === el.dataset.hk); if (!a) return;
-  const ws = seg(a.text).filter(zh); if (!ws.length) return;
-  const n = ws.filter(w => { const e = best(w); return e && e.h >= 5 && e.h <= 7; }).length;
-  el.textContent = 'HSK 5–7: ' + Math.round(n / ws.length * 100) + '%'; el.title = 'Share of words at HSK 5 to 7'; el.hidden = false;
-});
+const COVER = 0.93;   // reading level = lowest HSK level that covers this share of the HSK-listed words
+const LVN = ['Beginner', 'Intermediate', 'Upper-intermediate', 'Advanced'], LVC = new Map();
+function levelOf(text) {
+  const ws = seg(text).filter(zh); if (!ws.length) return null;
+  const c = [0, 0, 0, 0, 0, 0, 0, 0];                 // index = HSK 3.0 level (7 = 7-9), index 0 = not in the HSK lists
+  ws.forEach(w => { const e = best(w); c[e && e.h ? e.h : 0]++; });
+  const n = ws.length, listed = n - c[0]; let est = 7, acc = 0;
+  for (let L = 1; L <= 7; L++) { acc += c[L]; if (listed && acc / listed >= COVER) { est = L; break; } }
+  const band = est <= 2 ? 0 : est <= 4 ? 1 : est <= 6 ? 2 : 3, pct = [c[1] + c[2], c[3] + c[4], c[5] + c[6], c[7], c[0]].map(v => Math.round(v / n * 100));
+  return { n, c, est, band, pct, legend: `HSK 1–2: ${pct[0]}% · 3–4: ${pct[1]}% · 5–6: ${pct[2]}% · 7+: ${pct[3]}% · not in HSK lists: ${pct[4]}%` };
+}
+const lvOf = a => { const k = a.id + ':' + a.text.length; if (!LVC.has(k)) LVC.set(k, levelOf(a.text)); return LVC.get(k); };
+const lvHTML = l => (l ? `<span class="lvc l${l.band}" title="About ${Math.round(COVER * 100)}% of the HSK-listed words are at HSK ${l.est}${l.est === 7 ? '+' : ''} or below">HSK ≈${l.est}${l.est === 7 ? '+' : ''}</span><span class="lvbar" title="${esc(l.legend)}">${l.pct.map((p, i) => `<i class="b${i}" style="width:${p}%"></i>`).join('')}</span>` : '');
+
 
 /* ---------- settings / theme ---------- */
 const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
@@ -203,15 +211,16 @@ function vRead() {
   if (!A) {
     const up = lib.filter(a => !a.read).sort((x, y) => y.added - x.added).slice(0, 6);
     $('#app').innerHTML = `<div class="card" style="max-width:720px;margin:12px auto"><h2 style="margin-top:0">Read</h2><p class="mut">Open a text from your library to read it here. Tap any word for its meaning and save it to your flashcards. To translate a passage you do not want to keep, use the Translate tab.</p><div class="bar"><button class="p" id="gl">Open library</button><button id="gt">Translate a passage</button></div></div>
-    ${up.length ? `<p class="lab" style="max-width:720px;margin:16px auto 8px">Up next</p><div style="max-width:720px;margin:0 auto">${up.map(a => `<button class="row" data-open="${a.id}"><span style="flex:1"><span class="zh">${esc(a.title)}</span><br><span class="mut">${esc(a.cat)}</span></span><span class="badge" data-hk="${a.id}" hidden></span></button>`).join('')}</div>` : ''}`;
+    ${up.length ? `<p class="lab" style="max-width:720px;margin:16px auto 8px">Up next</p><div style="max-width:720px;margin:0 auto">${up.map(a => `<button class="row" data-open="${a.id}"><span style="flex:1"><span class="zh">${esc(a.zh || a.title)}</span><br><span class="mut">${esc(a.zh ? a.title : a.cat)}</span></span><span class="lvw" data-lvfor="${a.id}"></span></button>`).join('')}</div>` : ''}`;
     $('#gl').onclick = () => go('library'); $('#gt').onclick = () => go('translate');
     $('#app').onclick = e => { const b = e.target.closest('[data-open]'); if (b) openArticle(b.dataset.open); };
-    ready.then(hkFill); return;
+    ready.then(() => $$('[data-lvfor]').forEach(el => { el.innerHTML = lvHTML(lvOf(lib.find(x => x.id === el.dataset.lvfor))); })); return;
   }
   const mr = () => (A.read ? 'Read ✓ (tap to undo)' : 'Mark as read'); let SENT = [], cur = null;
-  $('#app').innerHTML = `<div class="bar"><button id="bk">← Library</button><b>${esc(A.title)}</b><span class="badge">${esc(A.cat)}</span>${A.url ? `<a href="${esc(A.url)}" target="_blank" rel="noopener">Original: ${esc(A.src || 'source')}</a>` : ''}${A.lic ? `<span class="mut">(${esc(A.lic)})</span>` : ''}<button class="t" id="et">${A.src ? 'Add full text' : 'Edit text'}</button></div>
+  $('#app').innerHTML = `<div class="bar"><button id="bk">← Library</button><b>${esc(A.zh ? A.zh + ' · ' + A.title : A.title)}</b><span class="badge">${esc(A.cat)}</span>${A.url ? `<a href="${esc(A.url)}" target="_blank" rel="noopener">Original: ${esc(A.src || 'source')}</a>` : ''}${A.lic ? `<span class="mut">(${esc(A.lic)})</span>` : ''}<button class="t" id="et">${A.src ? 'Add full text' : 'Edit text'}</button></div>
   <div class="stick"><div class="bar tg"><button class="t" id="tp" aria-pressed="${cfg.py}">Pinyin <kbd>P</kbd></button><button class="t" id="tt" aria-pressed="${cfg.trad}">繁體 <kbd>T</kbd></button><span class="mut" id="st"></span></div><div id="panels"></div></div>
   <div class="card" id="ed" hidden style="margin:8px 0"><p class="mut" style="margin-top:0">${A.url ? `Open <a href="${esc(A.url)}" target="_blank" rel="noopener">the original</a>, copy the article text, and paste it below the summary. ` : ''}Whatever you paste here is saved with this article.</p><textarea id="ex" rows="10" aria-label="Article text" spellcheck="false"></textarea><div class="bar"><button class="p" id="sx">Save text</button><button id="cx">Cancel</button></div></div>
+  <div class="card" id="lvcard" hidden style="max-width:820px;margin:8px auto"></div>
   <article id="art" class="art"></article>
   <div class="card bar" style="max-width:820px;margin:12px auto;justify-content:space-between"><span class="mut">Words you save are added to your flashcards.</span><button id="mr" class="${A.read ? 't' : 'p'}">${mr()}</button></div>`;
   const mark = () => {
@@ -222,6 +231,8 @@ function vRead() {
   const draw = async keep => {
     const prev = keep === true ? cur : null;
     $('#st').textContent = 'Loading dictionary…'; await ready; $('#st').textContent = ''; SENT = []; cur = null; panels();
+    const lv = lvOf(A), lc = $('#lvcard');
+    if (lv) { lc.hidden = false; lc.innerHTML = `<div class="bar" style="margin:0"><b>Text level</b>${lvHTML(lv)}<span class="mut">${LVN[lv.band]}</span></div><p class="mut" style="margin:6px 0 0">${esc(lv.legend)}. Estimated from the HSK 3.0 word lists (level 7 means 7–9): the lowest level that covers about ${Math.round(COVER * 100)}% of the HSK-listed words.</p>`; }
     $('#art').innerHTML = A.text.split(/\n+/).map(p => { const ss = sents(p); return ss.length ? '<p>' + ss.map(x => { SENT.push(x); return `<span class="s" data-i="${SENT.length - 1}">${rb(x)}</span>`; }).join('') + '</p>' : ''; }).join('');
     if (prev) { cur = prev; panels(); mark(); }   // keep the selected word and sentence translation when only the script changes
   };
@@ -276,14 +287,16 @@ function vLib() {
   $('#rw').onclick = async () => { $('#fs').textContent = 'Fetching a Wikipedia article…'; try { const id = await wikiArticle(); id ? openArticle(id) : ($('#fs').textContent = 'No suitable article found, try again.'); } catch (e) { $('#fs').textContent = 'Wikipedia request failed.'; } };
 }
 function vList(name) {
-  let f = 'all';
-  const draw = () => {
-    const it = lib.filter(a => inCat(a, name) && (f === 'all' || (f === 'read') === a.read)).sort((x, y) => y.added - x.added);
-    $('#app').innerHTML = `<div class="bar"><button id="bk">← Library</button><h1 style="margin:0;font-size:1.6rem;flex:1">${esc(name)}</h1>${['all', 'unread', 'read'].map(k => `<button class="t" data-f="${k}" aria-pressed="${f === k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}<button class="p" id="np">+ Paste a text</button></div>${pasteHTML(name)}
-    ${it.length ? it.map(a => `<div class="card ar" data-id="${a.id}"><button class="ttl" data-open="${a.id}"><span class="zh">${esc(a.title)}</span><span class="mut">${esc([...(a.text.startsWith(a.title) ? a.text.slice(a.title.length) : a.text).trim()].slice(0, 36).join(''))}…</span></button>
-      ${a.src ? `<span class="badge">${esc(a.src)}</span>` : a.sample ? '<span class="badge">Sample</span>' : a.mine ? '<span class="badge">Yours</span>' : ''}<span class="badge" data-hk="${a.id}" hidden></span><button class="${a.read ? 'p' : 't'}" data-rd="${a.id}">${a.read ? 'Read ✓' : 'Mark read'}</button>
+  let f = 'all', lf = 'all', so = 'new';
+  const draw = async () => {
+    await ready; const est = a => (lvOf(a) || { est: 0 }).est;
+    const it = lib.filter(a => inCat(a, name) && (f === 'all' || (f === 'read') === a.read) && (lf === 'all' || (lvOf(a) || { band: -1 }).band === +lf))
+      .sort((x, y) => (so === 'new' ? y.added - x.added : so === 'easy' ? est(x) - est(y) : est(y) - est(x)));
+    $('#app').innerHTML = `<div class="bar"><button id="bk">← Library</button><h1 style="margin:0;font-size:1.6rem;flex:1">${esc(name)}</h1>${['all', 'unread', 'read'].map(k => `<button class="t" data-f="${k}" aria-pressed="${f === k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}<select id="lvs" aria-label="Filter by level"><option value="all">All levels</option>${LVN.map((n, i) => `<option value="${i}"${String(lf) === String(i) ? ' selected' : ''}>${['HSK 1–2', 'HSK 3–4', 'HSK 5–6', 'HSK 7+'][i]} · ${n}</option>`).join('')}</select><select id="srt" aria-label="Sort"><option value="new"${so === 'new' ? ' selected' : ''}>Newest first</option><option value="easy"${so === 'easy' ? ' selected' : ''}>Easiest first</option><option value="hard"${so === 'hard' ? ' selected' : ''}>Hardest first</option></select><button class="p" id="np">+ Paste a text</button></div>${pasteHTML(name)}
+    ${it.length ? it.map(a => `<div class="card ar" data-id="${a.id}"><button class="ttl" data-open="${a.id}"><span class="zh">${esc(a.zh || a.title)}</span><span class="mut">${a.zh ? esc(a.title) : esc([...(a.text.startsWith(a.title) ? a.text.slice(a.title.length) : a.text).trim()].slice(0, 36).join('')) + '…'}</span></button><span class="lvw">${lvHTML(lvOf(a))}</span>
+      ${a.src ? `<span class="badge">${esc(a.src)}</span>` : a.sample ? '<span class="badge">Sample</span>' : a.mine ? '<span class="badge">Yours</span>' : ''}<button class="${a.read ? 'p' : 't'}" data-rd="${a.id}">${a.read ? 'Read ✓' : 'Mark read'}</button>
       <select data-mv="${a.id}" aria-label="Move to category">${CATS.filter(c => c[0] !== 'My texts').map(c => `<option${c[0] === a.cat ? ' selected' : ''}>${esc(c[0])}</option>`).join('')}</select><button data-del="${a.id}" aria-label="Delete ${esc(a.title)}">✕</button></div>`).join('') : '<p class="mut">Nothing here yet. Paste a text to add one.</p>'}`;
-    bindPaste(); $('#bk').onclick = vLib; ready.then(hkFill);
+    bindPaste(); $('#bk').onclick = vLib; $('#lvs').onchange = e => { lf = e.target.value; draw(); }; $('#srt').onchange = e => { so = e.target.value; draw(); };
   };
   $('#app').onclick = e => {
     const g = k => { const t = e.target.closest(`[data-${k}]`); return t && t.dataset[k]; };
@@ -434,7 +447,7 @@ function vSet() {
   if ($('#sn')) $('#sn').onclick = syncNow;
   if ($('#dc')) $('#dc').onclick = () => { st = {}; LS.set('sync', st); vSet(); };
   $('#ex').onclick = () => dl('chinese-reader-backup.json', JSON.stringify({ deck, log, cfg, lib }));
-  $('#im').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); deck = Object.assign(deck, d.deck || {}); log = Object.assign(log, d.log || {}); (d.lib || []).forEach(a => { if (!lib.some(x => x.id === a.id)) lib.push(a); }); persist(); alert('Imported ' + Object.keys(d.deck || {}).length + ' words.'); } catch (x) { alert('That file could not be read.'); } };
+  $('#im').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); deck = Object.assign(deck, d.deck || {}); log = Object.assign(log, d.log || {}); (d.lib || []).forEach(a => { const i = lib.findIndex(x => x.id === a.id); if (i < 0) lib.push(a); else if ((a.mod || 0) > (lib[i].mod || 0)) lib[i] = a; }); persist(); alert('Imported ' + Object.keys(d.deck || {}).length + ' words and ' + (d.lib || []).length + ' texts.'); } catch (x) { alert('That file could not be read.'); } };
 }
 
 /* ---------- boot ---------- */
@@ -460,6 +473,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyCfg);
 applyCfg(); go(location.hash.slice(1));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 if (st.token) syncNow();
-window.CR = { ready, go, seg, best, rb, deck: () => deck, lib: () => lib, log: () => log, cfg: () => cfg, save, syncNow, persist, tomb: () => tomb,
+window.CR = { ready, go, levelOf, seg, best, rb, deck: () => deck, lib: () => lib, log: () => log, cfg: () => cfg, save, syncNow, persist, tomb: () => tomb,
               set: (k, v) => { cfg[k] = v; cfg.at = Date.now(); persist(); } };
 })();
