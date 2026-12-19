@@ -30,7 +30,7 @@ const persist = () => { LS.set('cfg', cfg); LS.set('deck', deck); LS.set('log', 
   LS.set('lib', lib); LS.set('tomb', tomb);
 }
 /* ---------- dictionary ---------- */
-let S = {}, L = [], TR = {};
+let S = {}, L = [], TR = {}, T1 = {}, RD = {};   // T1: traditional char -> simplified char, RD: how often each reading of a character occurs inside words
 const zh = s => /[\u4e00-\u9fff]/.test(s);
 const tl = p => p.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const ready = (async () => {
@@ -39,7 +39,11 @@ const ready = (async () => {
     const o = { s, t: e[0] || s, p: e[1], d: e[2], h: e[3] || 0, f: e[5] || 0, k: tl(e[1]) };
     L.push(o); (S[s] = S[s] || []).push(o);
     if (o.t !== s && !TR[o.t]) TR[o.t] = s;
+    const cs = [...s], sy = o.p.split(' ');
+    if (cs.length === 1 && o.t.length === 1 && o.t !== s && !(o.t in T1)) T1[o.t] = s;
+    if (cs.length > 1 && sy.length === cs.length) cs.forEach((c, i) => { const r = RD[c] || (RD[c] = {}), k = sy[i].toLowerCase(); r[k] = (r[k] || 0) + 1; });
   }
+  for (const k in T1) if (S[k]) delete T1[k];   // a character that is also a valid simplified character stays as it is
 })();
 const TN = { a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', 'ü': 'ǖǘǚǜ' };
 const mark = (s, t) => { if (t >= 5) return s; let i = s.includes('a') ? s.indexOf('a') : s.includes('e') ? s.indexOf('e') : s.includes('ou') ? s.indexOf('o') : -1;
@@ -48,7 +52,16 @@ const pyKey = q => { q = q.toLowerCase().replace(/u:|v/g, 'ü').replace(/[\s']/g
   return { tonal, key: /\d/.test(q) ? q.replace(/([a-zü]+)([1-5])/g, (m, s, t) => mark(s, +t)).replace(/\d/g, '') : q }; };
 const BAD = /^(surname|variant of|old variant|archaic|abbr\. for|erhua variant|Japanese variant|see )/i;
 const score = e => (e.h ? 0 : 100) + (BAD.test(e.d) ? 50 : 0) + (e.h ? e.f / 1e5 : 0);
-const best = w => { const a = S[w] || S[TR[w]]; return a && a.reduce((b, e) => (score(e) < score(b) ? e : b)); };
+const toSimp = t => [...t].map(c => T1[c] || c).join('');   // lets traditional or mixed text use the simplified dictionary
+const best = w => {
+  const a = S[w] || S[TR[w]]; if (!a) return;
+  let b = a.reduce((m, e) => (score(e) < score(m) ? e : m));
+  if (a.length > 1 && [...w].length === 1 && RD[w]) {      // pick the reading this character most often has in real words
+    const pool = a.filter(e => !BAD.test(e.d)), p = pool.length ? pool : a, r = RD[w];
+    b = p.reduce((m, e) => ((r[e.p.toLowerCase()] || 0) > (r[m.p.toLowerCase()] || 0) ? e : m));
+  }
+  return b;
+};
 const pyj = e => e.p.replace(/ /g, '');
 const senses = e => e.d.split('/').filter(x => !/^CL:/.test(x));
 const cl = e => (e.d.split('/').find(x => /^CL:/.test(x)) || '').slice(3);
@@ -56,7 +69,7 @@ const hsk = e => (e.h ? 'HSK ' + e.h + (e.h === 7 ? '+' : '') : '');
 
 const SEG = new Intl.Segmenter('zh', { granularity: 'word' });
 function seg(t) {
-  const a = [...SEG.segment(t)].map(x => x.segment), o = [];
+  const a = [...SEG.segment(toSimp(t))].map(x => x.segment), o = [];
   for (let i = 0; i < a.length;) {
     let n = 1;
     if (zh(a[i])) { let c = a[i]; for (let j = i + 1; j < a.length && j < i + 6 && zh(a[j]); j++) { c += a[j]; if (S[c]) n = j - i + 1; } }
@@ -473,6 +486,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyCfg);
 applyCfg(); go(location.hash.slice(1));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 if (st.token) syncNow();
-window.CR = { ready, go, levelOf, seg, best, rb, deck: () => deck, lib: () => lib, log: () => log, cfg: () => cfg, save, syncNow, persist, tomb: () => tomb,
+window.CR = { ready, go, levelOf, toSimp, seg, best, rb, deck: () => deck, lib: () => lib, log: () => log, cfg: () => cfg, save, syncNow, persist, tomb: () => tomb,
               set: (k, v) => { cfg[k] = v; cfg.at = Date.now(); persist(); } };
 })();
